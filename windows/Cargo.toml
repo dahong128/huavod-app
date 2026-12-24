@@ -33,6 +33,9 @@ windows = { version = "0.62", features = [
 dirs = "6"
 anyhow = "1"
 
+[build-dependencies]
+embed-resource = "3.0"
+
 [profile.release]
 lto = "thin"
 strip = true

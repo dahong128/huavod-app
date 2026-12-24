@@ -23,7 +23,8 @@ fn main() {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: Some(gpui::TitlebarOptions {
                 title: Some("华视影院".into()),
-                ..Default::default()
+                appears_transparent: true,
+                traffic_light_position: None,
             }),
             ..Default::default()
         };

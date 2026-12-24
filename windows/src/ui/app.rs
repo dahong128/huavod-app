@@ -7,6 +7,7 @@ use gpui::{
     div, img, px, rgb, rgba, AppContext, Context, Entity, FocusHandle, Focusable,
     InteractiveElement, IntoElement, KeyDownEvent, MouseDownEvent, ObjectFit, ParentElement,
     Render, StatefulInteractiveElement, Styled, StyledImage, Subscription, Window,
+    WindowControlArea,
 };
 use gpui_component::input::{Input, InputEvent, InputState};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -1027,7 +1028,7 @@ impl HuavodApp {
                 .as_ref()
                 .map(|p| p.controls_visible || p.is_ad_locked())
                 .unwrap_or(true);
-        let top_px = if show_chrome { 52.0 } else { 0.0 };
+        let top_px = if show_chrome { 48.0 } else { 0.0 };
         let bottom_px = if show_chrome { 76.0 } else { 0.0 };
 
         let x = 0;
@@ -1125,38 +1126,45 @@ impl HuavodApp {
         cx.notify();
     }
 
-    fn render_navbar(&mut self, _cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_navbar(&mut self, window: &Window, _cx: &mut Context<Self>) -> impl IntoElement {
         let selected = self.selected_tab;
         let is_search_page = self.page == Page::Search;
+        let is_maximized = window.is_maximized();
 
         div()
             .w_full()
-            .h(px(58.))
+            .h(px(54.))
             .flex_shrink_0()
-            .px(px(28.))
+            .pl(px(22.))
+            .pr_0()
             .bg(rgb(BG_SURFACE))
             .border_b_1()
             .border_color(rgb(BORDER_SUBTLE))
             .flex()
             .items_center()
-            .gap(px(18.))
+            .gap(px(16.))
             .child(
                 div()
-                    .text_size(px(20.))
-                    .text_color(rgb(ACCENT_RED))
+                    .id("nav-brand-drag")
+                    .h_full()
+                    .flex()
+                    .items_center()
                     .flex_shrink_0()
+                    .window_control_area(WindowControlArea::Drag)
+                    .text_size(px(19.))
+                    .text_color(rgb(ACCENT_RED))
                     .child("华视影院"),
             )
             .child(
-                div().flex().items_center().gap(px(4.)).flex_1().children(
+                div().flex().items_center().gap(px(4.)).flex_shrink_0().children(
                     TABS.iter().enumerate().map(|(idx, (label, type_id))| {
                         let active = !is_search_page && idx == selected;
                         let type_id = *type_id;
                         div()
                             .id(("nav-tab", idx))
-                            .px(px(14.))
-                            .py(px(7.))
-                            .rounded(px(16.))
+                            .px(px(13.))
+                            .py(px(6.))
+                            .rounded(px(15.))
                             .cursor_pointer()
                             .bg(if active {
                                 rgb(ACCENT_RED)
@@ -1196,16 +1204,25 @@ impl HuavodApp {
             )
             .child(
                 div()
+                    .id("nav-drag-spacer")
+                    .flex_1()
+                    .min_w(px(16.))
+                    .h_full()
+                    .window_control_area(WindowControlArea::Drag),
+            )
+            .child(
+                div()
                     .flex()
                     .items_center()
                     .gap(px(8.))
                     .flex_shrink_0()
-                    .child(div().w(px(220.)).child(Input::new(&self.search_input)))
+                    .pr(px(6.))
+                    .child(div().w(px(210.)).child(Input::new(&self.search_input)))
                     .child(
                         div()
                             .id("nav-search-btn")
                             .px(px(14.))
-                            .py(px(7.))
+                            .py(px(6.))
                             .rounded(px(6.))
                             .bg(rgb(BG_CARD))
                             .hover(|s| s.bg(rgb(ACCENT_RED)))
@@ -1219,6 +1236,7 @@ impl HuavodApp {
                             .child("搜索"),
                     ),
             )
+            .child(render_window_controls(is_maximized))
     }
 
     fn render_home(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -1815,23 +1833,26 @@ impl HuavodApp {
             .flex()
             .flex_col()
             .when(show_chrome, |root| {
+                let is_maximized = window.is_maximized();
                 root.child(
                     div()
                         .w_full()
-                        .h(px(52.))
+                        .h(px(48.))
                         .flex_shrink_0()
-                        .px(px(20.))
+                        .pl(px(16.))
+                        .pr_0()
                         .bg(rgb(BG_SURFACE))
                         .border_b_1()
                         .border_color(rgb(BORDER_SUBTLE))
                         .flex()
                         .items_center()
-                        .justify_between()
+                        .gap(px(12.))
                         .child(
                             div()
                                 .flex()
                                 .items_center()
-                                .gap(px(14.))
+                                .gap(px(12.))
+                                .flex_shrink_0()
                                 .child(
                                     div()
                                         .id("player-back")
@@ -1857,9 +1878,20 @@ impl HuavodApp {
                         )
                         .child(
                             div()
+                                .id("player-drag-spacer")
+                                .flex_1()
+                                .h_full()
+                                .when(!is_fs, |d| {
+                                    d.window_control_area(WindowControlArea::Drag)
+                                }),
+                        )
+                        .child(
+                            div()
                                 .flex()
                                 .items_center()
-                                .gap(px(12.))
+                                .gap(px(10.))
+                                .flex_shrink_0()
+                                .when(is_fs, |d| d.pr(px(16.)))
                                 .when_some(badge_text, |el, txt| {
                                     el.child(
                                         div()
@@ -1893,7 +1925,8 @@ impl HuavodApp {
                                         }))
                                         .child(if is_fs { "退出全屏" } else { "全屏" }),
                                 ),
-                        ),
+                        )
+                        .when(!is_fs, |bar| bar.child(render_window_controls(is_maximized))),
                 )
             })
             .child(
@@ -2256,10 +2289,60 @@ impl Render for HuavodApp {
             .text_color(rgb(TEXT_PRIMARY))
             .flex()
             .flex_col()
-            .child(self.render_navbar(cx))
+            .child(self.render_navbar(window, cx))
             .child(body)
             .into_any_element()
     }
+}
+
+fn render_window_controls(is_maximized: bool) -> gpui::Div {
+    div()
+        .h_full()
+        .flex()
+        .items_center()
+        .flex_shrink_0()
+        .child(
+            div()
+                .id("win-ctrl-min")
+                .w(px(42.))
+                .h_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .window_control_area(WindowControlArea::Min)
+                .hover(|s| s.bg(rgb(BG_CARD_HOVER)))
+                .text_size(px(13.))
+                .text_color(rgb(TEXT_SECONDARY))
+                .child("—"),
+        )
+        .child(
+            div()
+                .id("win-ctrl-max")
+                .w(px(42.))
+                .h_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .window_control_area(WindowControlArea::Max)
+                .hover(|s| s.bg(rgb(BG_CARD_HOVER)))
+                .text_size(px(13.))
+                .text_color(rgb(TEXT_SECONDARY))
+                .child(if is_maximized { "❐" } else { "□" }),
+        )
+        .child(
+            div()
+                .id("win-ctrl-close")
+                .w(px(44.))
+                .h_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .window_control_area(WindowControlArea::Close)
+                .hover(|s| s.bg(rgb(ACCENT_RED)).text_color(rgb(TEXT_PRIMARY)))
+                .text_size(px(13.))
+                .text_color(rgb(TEXT_SECONDARY))
+                .child("✕"),
+        )
 }
 
 fn ctrl_btn(
