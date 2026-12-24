@@ -30,28 +30,25 @@ struct CachedAsyncImage: View {
     @State private var currentKey: String = ""
 
     var body: some View {
-        Group {
-            if let img = loadedImage {
-                Image(uiImage: img)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                ZStack {
-                    AppTheme.bgCard
-                    if !placeholderTitle.isEmpty {
-                        Text(placeholderTitle)
-                            .font(.caption)
-                            .foregroundColor(AppTheme.textSecondary)
-                            .multilineTextAlignment(.center)
-                            .lineLimit(3)
-                            .padding(8)
-                    }
+        AppTheme.bgCard
+            .overlay {
+                if let img = loadedImage {
+                    Image(uiImage: img)
+                        .resizable()
+                        .scaledToFill()
+                } else if !placeholderTitle.isEmpty {
+                    Text(placeholderTitle)
+                        .font(.caption)
+                        .foregroundColor(AppTheme.textSecondary)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(3)
+                        .padding(8)
                 }
             }
-        }
-        .task(id: urlString) {
-            await load()
-        }
+            .clipped()
+            .task(id: urlString) {
+                await load()
+            }
     }
 
     @MainActor

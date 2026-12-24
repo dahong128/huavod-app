@@ -74,8 +74,7 @@ struct DetailView: View {
                 HStack(alignment: .top, spacing: 14) {
                     CachedAsyncImage(urlString: detail.poster, maxPixelSize: 450)
                         .frame(width: 118, height: 172)
-                        .cornerRadius(10)
-                        .clipped()
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                     VStack(alignment: .leading, spacing: 6) {
                         Text(detail.title)
@@ -165,18 +164,23 @@ struct DetailView: View {
                 if let src = currentSource, !eps.isEmpty {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 90, maximum: 180), spacing: 8)], spacing: 8) {
                         ForEach(eps) { ep in
+                            let isCurrent = hist?.sid == ep.sid && hist?.nid == ep.nid
                             Button {
                                 launchPlay(detail: detail, source: src, episode: ep)
                             } label: {
                                 Text(ep.name)
-                                    .font(.system(size: 13))
+                                    .font(.system(size: 13, weight: isCurrent ? .semibold : .regular))
                                     .foregroundColor(.white)
                                     .lineLimit(1)
                                     .frame(maxWidth: .infinity)
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 10)
-                                    .background(AppTheme.bgCard)
-                                    .cornerRadius(8)
+                                    .background(isCurrent ? Color(hex: 0x3A161A) : AppTheme.bgCard)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                            .stroke(isCurrent ? AppTheme.accentRed : Color.clear, lineWidth: 1)
+                                    )
+                                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                             }
                             .buttonStyle(.plain)
                         }

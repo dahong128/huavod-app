@@ -5,38 +5,36 @@ struct PosterCardView: View {
     var fixedWidth: CGFloat? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            ZStack(alignment: .bottomTrailing) {
-                CachedAsyncImage(
-                    urlString: vod.poster,
-                    maxPixelSize: 450,
-                    placeholderTitle: vod.title
-                )
-                .aspectRatio(2.0 / 3.0, contentMode: .fill)
-                .frame(maxWidth: .infinity)
-                .clipped()
-                .background(AppTheme.bgCard)
-                .cornerRadius(8)
-
+        VStack(alignment: .leading, spacing: 6) {
+            CachedAsyncImage(
+                urlString: vod.poster,
+                maxPixelSize: 450,
+                placeholderTitle: vod.title
+            )
+            .aspectRatio(2.0 / 3.0, contentMode: .fit)
+            .overlay(alignment: .bottomTrailing) {
                 if let remark = vod.remark, !remark.isEmpty {
                     Text(remark)
-                        .font(.system(size: 10, weight: .medium))
+                        .font(.system(size: 10, weight: .semibold))
                         .foregroundColor(AppTheme.gold)
                         .lineLimit(1)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)
                         .background(Color.black.opacity(0.78))
-                        .cornerRadius(4)
+                        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                         .padding(5)
                 }
             }
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
 
             Text(vod.title)
-                .font(.system(size: 12))
-                .foregroundColor(AppTheme.textSecondary)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundColor(Color(hex: 0xE5E7EB))
                 .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(width: fixedWidth)
+        .contentShape(Rectangle())
     }
 }
 
@@ -51,8 +49,6 @@ struct WideCardView: View {
                 placeholderTitle: vod.title
             )
             .frame(width: 268, height: 150)
-            .clipped()
-            .background(AppTheme.bgCard)
 
             LinearGradient(
                 colors: [.clear, Color.black.opacity(0.82)],
@@ -85,8 +81,8 @@ struct WideCardView: View {
             }
         }
         .frame(width: 268, height: 150)
-        .cornerRadius(10)
-        .clipped()
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .contentShape(Rectangle())
     }
 }
 
@@ -129,6 +125,7 @@ struct RankCardView: View {
         .padding(.horizontal, 12)
         .frame(width: 204, height: 64)
         .background(AppTheme.bgCard)
-        .cornerRadius(10)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .contentShape(Rectangle())
     }
 }

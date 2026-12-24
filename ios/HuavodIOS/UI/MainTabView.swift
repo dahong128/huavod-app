@@ -73,7 +73,8 @@ private struct HomeTabView: View {
                                 SectionRowView(title: sec.title, items: sec.items, wide: sec.wide)
                             }
                         }
-                        .padding(.vertical, 12)
+                        .padding(.top, 12)
+                        .padding(.bottom, 24)
                     }
                     .refreshable {
                         await vm.load()
@@ -278,7 +279,9 @@ private struct VodGridView: View {
                             }
                         }
                     }
-                    .padding(12)
+                    .padding(.horizontal, 12)
+                    .padding(.top, 12)
+                    .padding(.bottom, 24)
 
                     if data.isLoadingMore {
                         ProgressView()
