@@ -9,8 +9,8 @@
 
 | 平台 | 目录 | 状态 | 说明 |
 | --- | --- | --- | --- |
-| **Android TV** | [`android-tv/`](android-tv/) | ✅ 已发布 `v1.0.0` | Jetpack Compose for TV + Media3 ExoPlayer |
-| **Windows** | [`windows/`](windows/) | ✅ 已可用（`Windows CI` 构建） | Rust + GPUI 0.3 + `libmpv`（D3D11VA 硬解） |
+| **Android TV** | [`android-tv/`](android-tv/) | ✅ 已发布 `v1.1.0` | Jetpack Compose for TV + Media3 ExoPlayer |
+| **Windows** | [`windows/`](windows/) | ✅ 已发布 `v1.1.0` | Rust + GPUI 0.3 + `libmpv`（D3D11VA 硬解） |
 
 ## Android TV 功能特性
 
@@ -56,13 +56,14 @@
 
 ## 安装与编译
 
-### 方式一：下载 Release APK（Android TV）
-1. 前往 [Releases](https://github.com/dahong128/huavod-app/releases) 下载最新 `huavod-tv-v*-debug.apk`。
-2. 通过 U 盘拷贝到电视安装，或在电视开启 ADB 调试后执行：
-   ```bash
-   adb connect <电视IP>:5555
-   adb install -r huavod-tv-v1.0.0-debug.apk
-   ```
+### 方式一：下载 Release 安装包（推荐）
+前往 [Releases](https://github.com/dahong128/huavod-app/releases) 下载对应平台文件：
+- **Windows**：下载 `huavod-windows-v1.1.0-x64.zip`，解压后直接运行 `huavod-win.exe`。
+- **Android TV**：下载 `huavod-tv-v1.1.0-debug.apk`，通过 U 盘拷贝到电视安装，或在电视开启 ADB 调试后执行：
+  ```bash
+  adb connect <电视IP>:5555
+  adb install -r huavod-tv-v1.1.0-debug.apk
+  ```
 
 ### 方式二：自行编译（Android TV）
 环境要求：
