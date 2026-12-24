@@ -14,6 +14,7 @@ struct PlayerView: View {
     @State private var showControls = false
     @State private var showOverlayBar = true
     @State private var hideBarTask: Task<Void, Never>?
+    @State private var isLandscape = true
     @State private var isAdPlaying = false
     @State private var statusBadge: String?
     @State private var errorMessage: String?
@@ -51,6 +52,7 @@ struct PlayerView: View {
                     Button {
                         saveCurrentPos()
                         cleanup()
+                        OrientationManager.set(.portrait)
                         dismiss()
                     } label: {
                         HStack(spacing: 4) {
@@ -90,6 +92,25 @@ struct PlayerView: View {
                                 .padding(.vertical, 5)
                                 .background(Color.black.opacity(0.65))
                                 .cornerRadius(12)
+                        }
+                    }
+
+                    if UIDevice.current.userInterfaceIdiom == .phone {
+                        Button {
+                            isLandscape.toggle()
+                            OrientationManager.set(isLandscape ? .landscape : .portrait)
+                            handleControlInteraction()
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: isLandscape ? "rectangle.portrait" : "rectangle")
+                                Text(isLandscape ? "竖屏" : "横屏")
+                            }
+                            .font(.system(size: 12))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Color.black.opacity(0.65))
+                            .cornerRadius(12)
                         }
                     }
 
@@ -152,12 +173,15 @@ struct PlayerView: View {
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
         .onAppear {
+            isLandscape = true
+            OrientationManager.set(.landscape)
             startPositionSaver()
             startEpisode(nid: currentNid)
         }
         .onDisappear {
             saveCurrentPos()
             cleanup()
+            OrientationManager.set(.portrait)
         }
     }
 
