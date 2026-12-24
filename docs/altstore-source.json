@@ -10,16 +10,18 @@
       "developerName": "dahong128",
       "subtitle": "原生 SwiftUI + AVPlayer 客户端",
       "localizedDescription": "华视影院 (huavod.com) 非官方原生 iOS / iPadOS 客户端，支持 HLS/4K 硬解、画中画、AirPlay 投屏、多线路选集与断点续播。仅供个人学习与技术交流使用。",
-      "iconURL": "https://raw.githubusercontent.com/dahong128/huavod-app/main/android-tv/app/src/main/res/drawable-nodpi/app_icon.png",
+      "iconURL": "https://raw.githubusercontent.com/dahong128/huavod-app/main/ios/HuavodIOS/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png",
       "tintColor": "E50914",
       "category": "entertainment",
       "versions": [
         {
-          "version": "1.1.0",
+          "version": "1.2.0",
+          "buildVersion": "3",
+          "minOSVersion": "16.0",
           "date": "2026-12-25",
-          "localizedDescription": "首个原生 SwiftUI + AVPlayer 版本（请在发布带 .ipa 的正式 Release 后更新下方 downloadURL 和 size）。",
-          "downloadURL": "https://github.com/dahong128/huavod-app/releases/latest/download/huavod-ios-unsigned.ipa",
-          "size": 0
+          "localizedDescription": "全四端统一发布 v1.2.0（Build 3）。原生 SwiftUI + AVPlayer 客户端，支持 HLS/4K 硬解、画中画（PiP）、AirPlay 投屏、多线路选集与断点续播。",
+          "downloadURL": "https://github.com/dahong128/huavod-app/releases/download/v1.2.0/huavod-ios-v1.2.0-unsigned.ipa",
+          "size": 2529902
         }
       ],
       "appPermissions": {
