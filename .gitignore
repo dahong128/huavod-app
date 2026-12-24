@@ -12,3 +12,7 @@ captures/
 *.aab
 windows/target/
 windows/libs/
+ios/*.xcodeproj/
+ios/build/
+ios/Payload/
+*.ipa

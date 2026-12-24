@@ -10,7 +10,9 @@
 | 平台 | 目录 | 状态 | 说明 |
 | --- | --- | --- | --- |
 | **Android TV** | [`android-tv/`](android-tv/) | ✅ 已发布 `v1.1.0` | Jetpack Compose for TV + Media3 ExoPlayer |
+| **Android 手机** | [`android/`](android/) | ✅ 已可用（`Android CI` 构建） | Jetpack Compose Material 3 + Media3 ExoPlayer |
 | **Windows** | [`windows/`](windows/) | ✅ 已发布 `v1.1.0` | Rust + GPUI 0.3 + `libmpv`（D3D11VA 硬解） |
+| **iOS / iPadOS** | [`ios/`](ios/) | ✅ 已可用（`iOS CI` 构建未签名 `.ipa`） | SwiftUI + `AVPlayer` + `SwiftSoup`（SideStore / AltStore / 巨魔侧载） |
 
 ## Android TV 功能特性
 
@@ -27,6 +29,9 @@
 
 ### Windows 桌面端（Rust + GPUI + libmpv）
 ![Windows 首页预览](docs/screenshots/win-home.png)
+
+### Android 手机端（Material 3 触控）
+<img src="docs/screenshots/android-home.png" width="320" alt="Android 手机端首页预览" />
 
 ### Android TV 端
 | 首页与继续观看 | 排行榜单卡片 |
@@ -92,43 +97,27 @@ Copy-Item -Force libs\libmpv-2.dll target\release\libmpv-2.dll
 .\target\release\huavod-win.exe
 ```
 
+### 方式四：Android 手机端与 iOS / iPadOS 端
+- **Android 手机**：进入 `android/` 运行 `./gradlew testDebugUnitTest assembleDebug --no-daemon`，产物位于 `android/app/build/outputs/apk/debug/app-debug.apk`（包名 `com.huavod.app`，可与 TV 端共存）。
+- **iOS / iPadOS**：免上架侧载教程（SideStore / AltStore / TrollStore）及本地编译详见 [`ios/README.md`](ios/README.md)；AltStore/SideStore 源地址：
+  `https://raw.githubusercontent.com/dahong128/huavod-app/main/docs/altstore-source.json`
+
 ## 仓库结构
 
 ```text
 huavod-app/
 ├── .github/workflows/
 │   ├── android-tv.yml     # Android TV CI（按目录触发）
-│   └── windows.yml        # Windows CI（按目录触发）
+│   ├── android.yml        # Android 手机 CI（按目录触发）
+│   ├── windows.yml        # Windows CI（按目录触发）
+│   └── ios.yml            # iOS CI（macos-latest 编译未签名 .ipa）
 ├── android-tv/            # Android TV 客户端（Kotlin / Compose for TV / Media3）
-│   └── app/src/main/java/com/huavod/tv/
-│       ├── data/
-│       │   ├── Models.kt          # 数据模型
-│       │   ├── HtmlParser.kt      # HTML 与播放器配置解析（网站改版时主要维护此文件）
-│       │   ├── HuavodApi.kt       # OkHttp 请求、解析接口与 Cloudflare 检测
-│       │   └── HistoryStore.kt    # 本地观看历史与播放进度存储
-│       ├── ui/
-│       │   ├── MainActivity.kt    # Compose 入口与导航
-│       │   ├── MainScreen.kt      # 导航栏、首页、分类页与搜索页
-│       │   ├── DetailScreen.kt    # 详情页与多线路选集
-│       │   ├── ViewModels.kt      # 页面状态管理
-│       │   └── components/
-│       │       └── PosterCard.kt  # 海报卡片、轮播宽图卡片与排名卡片
-│       └── player/
-│           └── PlayerActivity.kt  # Media3 原生播放器与遥控器交互
+├── android/               # Android 手机客户端（Kotlin / Material 3 / Media3）
 ├── windows/               # Windows 桌面客户端（Rust / GPUI 0.3 / libmpv）
-│   ├── Cargo.toml
-│   ├── scripts/
-│   │   └── download-libmpv.ps1
-│   └── src/
-│       ├── main.rs        # GPUI 启动入口与深色主题
-│       ├── models.rs      # 数据模型
-│       ├── parser.rs      # HTML 与播放器配置解析（含 5 个单元测试）
-│       ├── api.rs         # reqwest 连接池与解析接口
-│       ├── history.rs     # 本地观看历史与断点续播
-│       ├── image_cache.rs # 缩放海报磁盘缓存 + 内存 LRU
-│       ├── mpv.rs         # libmpv 动态绑定与 Win32 子窗口宿主
-│       └── ui/            # 首页/分类/搜索/详情/播放界面
-└── docs/screenshots/      # 应用预览截图
+├── ios/                   # iOS / iPadOS 客户端（SwiftUI / AVPlayer / SwiftSoup）
+└── docs/
+    ├── altstore-source.json  # AltStore / SideStore 源清单
+    └── screenshots/          # 各平台预览截图
 ```
 
 ### Android TV 技术栈
