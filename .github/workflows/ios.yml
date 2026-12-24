@@ -13,9 +13,13 @@ on:
       - '.github/workflows/ios.yml'
   workflow_dispatch:
 
+concurrency:
+  group: ios-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     defaults:
       run:
         working-directory: ios
@@ -26,6 +30,14 @@ jobs:
 
       - name: Install XcodeGen
         run: brew install xcodegen
+
+      - name: Cache SwiftPM packages
+        uses: actions/cache@v4
+        with:
+          path: ios/.spm-cache
+          key: spm-ios-${{ hashFiles('ios/project.yml') }}
+          restore-keys: |
+            spm-ios-
 
       - name: Generate Xcode project
         run: xcodegen generate
@@ -48,6 +60,7 @@ jobs:
             -scheme HuavodIOS \
             -sdk iphonesimulator \
             -destination "platform=iOS Simulator,id=$SIM_ID" \
+            -clonedSourcePackagesDirPath .spm-cache \
             CODE_SIGNING_ALLOWED=NO
 
       - name: Build unsigned Release IPA
@@ -59,6 +72,7 @@ jobs:
             -sdk iphoneos \
             -destination "generic/platform=iOS" \
             -derivedDataPath build \
+            -clonedSourcePackagesDirPath .spm-cache \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY=""
