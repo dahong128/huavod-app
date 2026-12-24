@@ -1,6 +1,7 @@
 import AVFoundation
 import AVKit
 import SwiftUI
+import UIKit
 
 struct PlayerView: View {
     let request: PlaybackRequest
@@ -11,6 +12,8 @@ struct PlayerView: View {
     @State private var currentNid: Int
     @State private var displayTitle: String = ""
     @State private var showControls = false
+    @State private var showOverlayBar = true
+    @State private var hideBarTask: Task<Void, Never>?
     @State private var isAdPlaying = false
     @State private var statusBadge: String?
     @State private var errorMessage: String?
@@ -20,6 +23,10 @@ struct PlayerView: View {
     @State private var saveTimer: Timer?
     @State private var endObserver: NSObjectProtocol?
     @State private var adEndedContinuation: CheckedContinuation<Void, Never>?
+
+    private var topBarVisible: Bool {
+        isAdPlaying || isLoading || errorMessage != nil || showOverlayBar
+    }
 
     init(request: PlaybackRequest) {
         self.request = request
@@ -31,7 +38,12 @@ struct PlayerView: View {
         ZStack {
             Color.black.ignoresSafeArea()
 
-            AVPlayerViewRepresentable(player: player, showsControls: showControls)
+            AVPlayerViewRepresentable(
+                player: player,
+                showsControls: showControls,
+                onToggleOverlay: handleToggleOverlay,
+                onControlInteraction: handleControlInteraction
+            )
                 .ignoresSafeArea()
 
             VStack {
@@ -92,7 +104,10 @@ struct PlayerView: View {
                     }
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, 10)
+                .padding(.top, showControls ? 54 : 12)
+                .opacity(topBarVisible ? 1 : 0)
+                .allowsHitTesting(topBarVisible)
+                .animation(.easeInOut(duration: 0.22), value: topBarVisible)
 
                 Spacer()
 
@@ -135,6 +150,7 @@ struct PlayerView: View {
             }
         }
         .statusBarHidden(true)
+        .persistentSystemOverlays(.hidden)
         .onAppear {
             startPositionSaver()
             startEpisode(nid: currentNid)
@@ -164,6 +180,7 @@ struct PlayerView: View {
 
     private func startEpisode(nid: Int) {
         playTask?.cancel()
+        hideBarTask?.cancel()
         resumeAdContinuationIfNeeded()
         removeEndObserver()
         player.pause()
@@ -176,6 +193,7 @@ struct PlayerView: View {
         statusBadge = nil
         resumeNotice = nil
         showControls = false
+        showOverlayBar = true
         isAdPlaying = false
         isLoading = true
 
@@ -296,9 +314,11 @@ struct PlayerView: View {
         player.replaceCurrentItem(with: item)
         isAdPlaying = false
         showControls = true
+        showOverlayBar = true
         isLoading = false
         statusBadge = nil
         player.play()
+        scheduleHideOverlay(after: 3.5)
 
         installEndObserver(for: item) { _ in
             Task { @MainActor in
@@ -396,12 +416,47 @@ struct PlayerView: View {
     private func cleanup() {
         playTask?.cancel()
         playTask = nil
+        hideBarTask?.cancel()
+        hideBarTask = nil
         saveTimer?.invalidate()
         saveTimer = nil
         removeEndObserver()
         resumeAdContinuationIfNeeded()
         player.pause()
         player.replaceCurrentItem(with: nil)
+    }
+
+    private func scheduleHideOverlay(after seconds: Double = 3.5) {
+        hideBarTask?.cancel()
+        hideBarTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            if !isAdPlaying && !isLoading && errorMessage == nil {
+                withAnimation(.easeInOut(duration: 0.22)) {
+                    showOverlayBar = false
+                }
+            }
+        }
+    }
+
+    private func handleToggleOverlay() {
+        guard !isAdPlaying, !isLoading, errorMessage == nil else { return }
+        let next = !showOverlayBar
+        withAnimation(.easeInOut(duration: 0.22)) {
+            showOverlayBar = next
+        }
+        if next {
+            scheduleHideOverlay(after: 4.0)
+        } else {
+            hideBarTask?.cancel()
+        }
+    }
+
+    private func handleControlInteraction() {
+        guard !isAdPlaying, !isLoading, errorMessage == nil else { return }
+        if showOverlayBar {
+            scheduleHideOverlay(after: 4.0)
+        }
     }
 
     private func formatTime(_ seconds: Double) -> String {
@@ -413,6 +468,15 @@ struct PlayerView: View {
 private struct AVPlayerViewRepresentable: UIViewControllerRepresentable {
     let player: AVPlayer
     let showsControls: Bool
+    let onToggleOverlay: () -> Void
+    let onControlInteraction: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(
+            onToggleOverlay: onToggleOverlay,
+            onControlInteraction: onControlInteraction
+        )
+    }
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let vc = AVPlayerViewController()
@@ -421,15 +485,73 @@ private struct AVPlayerViewRepresentable: UIViewControllerRepresentable {
         vc.allowsPictureInPicturePlayback = true
         vc.canStartPictureInPictureAutomaticallyFromInline = true
         vc.view.backgroundColor = .black
+
+        let tap = UITapGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.handleTap(_:))
+        )
+        tap.cancelsTouchesInView = false
+        tap.delegate = context.coordinator
+        vc.view.addGestureRecognizer(tap)
+
         return vc
     }
 
     func updateUIViewController(_ vc: AVPlayerViewController, context: Context) {
+        context.coordinator.onToggleOverlay = onToggleOverlay
+        context.coordinator.onControlInteraction = onControlInteraction
         if vc.player !== player {
             vc.player = player
         }
         if vc.showsPlaybackControls != showsControls {
             vc.showsPlaybackControls = showsControls
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var onToggleOverlay: () -> Void
+        var onControlInteraction: () -> Void
+        private var lastTouchOnControl = false
+
+        init(
+            onToggleOverlay: @escaping () -> Void,
+            onControlInteraction: @escaping () -> Void
+        ) {
+            self.onToggleOverlay = onToggleOverlay
+            self.onControlInteraction = onControlInteraction
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            true
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldReceive touch: UITouch
+        ) -> Bool {
+            var view = touch.view
+            var isControl = false
+            while let current = view {
+                if current is UIControl {
+                    isControl = true
+                    break
+                }
+                view = current.superview
+            }
+            lastTouchOnControl = isControl
+            return true
+        }
+
+        @objc func handleTap(_ gesture: UITapGestureRecognizer) {
+            guard gesture.state == .ended else { return }
+            if lastTouchOnControl {
+                onControlInteraction()
+            } else {
+                onToggleOverlay()
+            }
         }
     }
 }
