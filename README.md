@@ -1,11 +1,18 @@
-# 华视影院 TV (HuavodTV)
+# 华视影院客户端 (Huavod App)
 
-[华视影院 (huavod.com)](https://huavod.com/) 的**非官方原生 Android TV 客户端**，基于 **Jetpack Compose for TV** 与 **Media3 ExoPlayer** 构建，专为大屏电视与遥控器操作优化。
+[华视影院 (huavod.com)](https://huavod.com/) 的**非官方原生多端客户端**仓库，采用 Monorepo 目录结构管理各平台客户端。
 
 > [!IMPORTANT]
 > 本项目为第三方开源学习项目，与 huavod.com 没有任何关联，也不存储、分发或提供任何视频资源。所有内容均实时解析自目标网站公开页面，仅供个人学习与技术交流使用。
 
-## 功能特性
+## 平台支持
+
+| 平台 | 目录 | 状态 | 说明 |
+| --- | --- | --- | --- |
+| **Android TV** | [`android-tv/`](android-tv/) | ✅ 已发布 `v1.0.0` | Jetpack Compose for TV + Media3 ExoPlayer |
+| **Windows** | [`windows/`](windows/) | 🚧 规划中 | 原生桌面客户端目录已预留 |
+
+## Android TV 功能特性
 
 - **原生 TV 海报墙**：首页展示「继续观看」、热门推荐宽图轮播、热映排行、豆瓣热播及最新电影/剧集/综艺/动漫等分区。
 - **紧凑排行榜单**：自动识别网站无海报的纯文字榜单分区，渲染为带 `NO.1 / NO.2 / NO.3` 分色角标的横向排行卡片。
@@ -16,7 +23,7 @@
 - **遥控器焦点优化**：顶部导航栏绑定显式左右焦点链，防止焦点在移动时误跳到下方内容；从内容区按上键返回导航栏时恢复到当前选中标签。
 - **本地观看历史与断点续播**：自动记录最近观看影片（最多 30 条）与各集播放进度，播放完自动连播下一集。
 
-## 界面预览
+## 界面预览（Android TV）
 
 | 首页与继续观看 | 排行榜单卡片 |
 | :---: | :---: |
@@ -26,7 +33,7 @@
 | :---: | :---: |
 | ![详情页预览](docs/screenshots/detail.png) | ![播放器预览](docs/screenshots/player.png) |
 
-## 遥控器操作
+## 遥控器操作（Android TV）
 
 ### 主界面 / 详情页
 - **方向键（上下左右）**：移动焦点；在顶部导航栏左右滑动时严格锁定在标签栏内
@@ -43,62 +50,70 @@
   - **频道- / 上一曲**：播放上一集
 - **播放失败时**：按确认键重新发起完整解析流程
 
-## 安装方式
+## 安装与编译
 
-### 方式一：下载 Release APK
-1. 前往 [Releases](https://github.com/dahong128/huavod-tv/releases) 下载最新 `huavod-tv-v*-debug.apk`。
+### 方式一：下载 Release APK（Android TV）
+1. 前往 [Releases](https://github.com/dahong128/huavod-app/releases) 下载最新 `huavod-tv-v*-debug.apk`。
 2. 通过 U 盘拷贝到电视安装，或在电视开启 ADB 调试后执行：
    ```bash
    adb connect <电视IP>:5555
    adb install -r huavod-tv-v1.0.0-debug.apk
    ```
 
-### 方式二：自行编译
+### 方式二：自行编译（Android TV）
 环境要求：
 - **JDK 17**
 - **Android SDK 35**（`platform-tools`、`platforms;android-35`、`build-tools;35.0.0`）
 
 ```bash
-git clone https://github.com/dahong128/huavod-tv.git
-cd huavod-tv
+git clone https://github.com/dahong128/huavod-app.git
+cd huavod-app/android-tv
 
 # 运行 HTML 解析单元测试并编译 Debug APK
 ./gradlew testDebugUnitTest assembleDebug --no-daemon
 ```
 
-Windows PowerShell 下将 `./gradlew` 替换为 `.\gradlew.bat`。编译产物位于 `app/build/outputs/apk/debug/app-debug.apk`。
+Windows PowerShell 下将 `./gradlew` 替换为 `.\gradlew.bat`。编译产物位于 `android-tv/app/build/outputs/apk/debug/app-debug.apk`。
 
-## 技术栈与项目结构
+## 仓库结构
 
+```text
+huavod-app/
+├── .github/workflows/
+│   └── android-tv.yml     # Android TV CI（按目录触发）
+├── android-tv/            # Android TV 客户端（Kotlin / Compose for TV / Media3）
+│   └── app/src/main/java/com/huavod/tv/
+│       ├── data/
+│       │   ├── Models.kt          # 数据模型
+│       │   ├── HtmlParser.kt      # HTML 与播放器配置解析（网站改版时主要维护此文件）
+│       │   ├── HuavodApi.kt       # OkHttp 请求、解析接口与 Cloudflare 检测
+│       │   └── HistoryStore.kt    # 本地观看历史与播放进度存储
+│       ├── ui/
+│       │   ├── MainActivity.kt    # Compose 入口与导航
+│       │   ├── MainScreen.kt      # 导航栏、首页、分类页与搜索页
+│       │   ├── DetailScreen.kt    # 详情页与多线路选集
+│       │   ├── ViewModels.kt      # 页面状态管理
+│       │   └── components/
+│       │       └── PosterCard.kt  # 海报卡片、轮播宽图卡片与排名卡片
+│       └── player/
+│           └── PlayerActivity.kt  # Media3 原生播放器与遥控器交互
+├── windows/               # Windows 桌面客户端（规划中）
+│   └── README.md
+└── docs/screenshots/      # 应用预览截图
+```
+
+### Android TV 技术栈
 - **语言与构建**：Kotlin 2.0.21、Gradle 8.11.1、AGP 8.7.3（`minSdk 21` / `targetSdk 35`）
 - **UI**：Jetpack Compose BOM 2024.12.01、`androidx.tv:tv-material:1.0.0`、Navigation Compose、Coil
 - **播放**：AndroidX Media3 ExoPlayer 1.5.1（含 HLS）
 - **网络与解析**：OkHttp 4.12.0、Jsoup 1.18.3、Kotlin Coroutines
 
-```text
-app/src/main/java/com/huavod/tv/
-├── data/
-│   ├── Models.kt          # 数据模型
-│   ├── HtmlParser.kt      # HTML 与播放器配置解析（网站改版时主要维护此文件）
-│   ├── HuavodApi.kt       # OkHttp 请求、解析接口与 Cloudflare 检测
-│   └── HistoryStore.kt    # 本地观看历史与播放进度存储
-├── ui/
-│   ├── MainActivity.kt    # Compose 入口与导航
-│   ├── MainScreen.kt      # 导航栏、首页、分类页与搜索页
-│   ├── DetailScreen.kt    # 详情页与多线路选集
-│   ├── ViewModels.kt      # 页面状态管理
-│   └── components/
-│       └── PosterCard.kt  # 海报卡片、轮播宽图卡片与排名卡片
-└── player/
-    └── PlayerActivity.kt  # Media3 原生播放器与遥控器交互
-```
-
 ## 免责声明与说明
 
-- 本项目仅供个人学习、研究和交流 Android TV / Compose / Media3 开发技术使用，请勿用于任何商业用途。
+- 本项目仅供个人学习、研究和交流跨端客户端开发技术使用，请勿用于任何商业用途。
 - 应用本身不包含、不存储、不上传任何音视频内容；所有元数据与播放链接均来自第三方网站公开页面，版权归原权利人所有。
-- 播放前出现的贴片广告倒计时属于目标网站自身机制，本客户端按原站流程运行，不提供绕过机制。
-- 目标网站若启用 Cloudflare 人机验证或调整页面结构，可能导致解析失败，届时需更新 `HtmlParser.kt`。
+- 播放前出现的贴片广告倒计时属于目标网站自身机制，客户端按原站流程运行，不提供绕过机制。
+- 目标网站若启用 Cloudflare 人机验证或调整页面结构，可能导致解析失败，届时需更新解析器（Android TV 端位于 `android-tv/app/src/main/java/com/huavod/tv/data/HtmlParser.kt`）。
 
 ## 开源协议
 
