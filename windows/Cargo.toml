@@ -1,0 +1,39 @@
+[package]
+name = "huavod-win"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "huavod-win"
+path = "src/main.rs"
+
+[dependencies]
+gpui = "0.3.0"
+gpui_platform = "0.3.0"
+gpui-component = "1.1.0"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "cookies", "gzip", "brotli", "deflate"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
+scraper = "0.22"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+regex = "1"
+url = "2"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
+smallvec = "1"
+lru = "0.12"
+libloading = "0.8"
+raw-window-handle = "0.6"
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
+] }
+dirs = "6"
+anyhow = "1"
+
+[profile.release]
+lto = "thin"
+strip = true
+opt-level = 3

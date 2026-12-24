@@ -10,7 +10,7 @@
 | 平台 | 目录 | 状态 | 说明 |
 | --- | --- | --- | --- |
 | **Android TV** | [`android-tv/`](android-tv/) | ✅ 已发布 `v1.0.0` | Jetpack Compose for TV + Media3 ExoPlayer |
-| **Windows** | [`windows/`](windows/) | 🚧 规划中 | 原生桌面客户端目录已预留 |
+| **Windows** | [`windows/`](windows/) | ✅ 已可用（`Windows CI` 构建） | Rust + GPUI 0.3 + `libmpv`（D3D11VA 硬解） |
 
 ## Android TV 功能特性
 
@@ -23,8 +23,12 @@
 - **遥控器焦点优化**：顶部导航栏绑定显式左右焦点链，防止焦点在移动时误跳到下方内容；从内容区按上键返回导航栏时恢复到当前选中标签。
 - **本地观看历史与断点续播**：自动记录最近观看影片（最多 30 条）与各集播放进度，播放完自动连播下一集。
 
-## 界面预览（Android TV）
+## 界面预览
 
+### Windows 桌面端（Rust + GPUI + libmpv）
+![Windows 首页预览](docs/screenshots/win-home.png)
+
+### Android TV 端
 | 首页与继续观看 | 排行榜单卡片 |
 | :---: | :---: |
 | ![首页预览](docs/screenshots/home.png) | ![榜单卡片预览](docs/screenshots/rank.png) |
@@ -75,12 +79,25 @@ cd huavod-app/android-tv
 
 Windows PowerShell 下将 `./gradlew` 替换为 `.\gradlew.bat`。编译产物位于 `android-tv/app/build/outputs/apk/debug/app-debug.apk`。
 
+### 方式三：自行编译（Windows）
+详见 [`windows/README.md`](windows/README.md)：
+```powershell
+git clone https://github.com/dahong128/huavod-app.git
+cd huavod-app/windows
+powershell -ExecutionPolicy Bypass -File scripts/download-libmpv.ps1
+cargo test
+cargo build --release
+Copy-Item -Force libs\libmpv-2.dll target\release\libmpv-2.dll
+.\target\release\huavod-win.exe
+```
+
 ## 仓库结构
 
 ```text
 huavod-app/
 ├── .github/workflows/
-│   └── android-tv.yml     # Android TV CI（按目录触发）
+│   ├── android-tv.yml     # Android TV CI（按目录触发）
+│   └── windows.yml        # Windows CI（按目录触发）
 ├── android-tv/            # Android TV 客户端（Kotlin / Compose for TV / Media3）
 │   └── app/src/main/java/com/huavod/tv/
 │       ├── data/
@@ -97,8 +114,19 @@ huavod-app/
 │       │       └── PosterCard.kt  # 海报卡片、轮播宽图卡片与排名卡片
 │       └── player/
 │           └── PlayerActivity.kt  # Media3 原生播放器与遥控器交互
-├── windows/               # Windows 桌面客户端（规划中）
-│   └── README.md
+├── windows/               # Windows 桌面客户端（Rust / GPUI 0.3 / libmpv）
+│   ├── Cargo.toml
+│   ├── scripts/
+│   │   └── download-libmpv.ps1
+│   └── src/
+│       ├── main.rs        # GPUI 启动入口与深色主题
+│       ├── models.rs      # 数据模型
+│       ├── parser.rs      # HTML 与播放器配置解析（含 5 个单元测试）
+│       ├── api.rs         # reqwest 连接池与解析接口
+│       ├── history.rs     # 本地观看历史与断点续播
+│       ├── image_cache.rs # 缩放海报磁盘缓存 + 内存 LRU
+│       ├── mpv.rs         # libmpv 动态绑定与 Win32 子窗口宿主
+│       └── ui/            # 首页/分类/搜索/详情/播放界面
 └── docs/screenshots/      # 应用预览截图
 ```
 
