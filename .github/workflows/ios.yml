@@ -18,8 +18,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
+  test:
     runs-on: macos-26-intel
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: ios
@@ -28,8 +29,17 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # Use the prebuilt universal binary instead of `brew install xcodegen`,
+      # which compiled from source and took ~11 minutes per run on this runner.
       - name: Install XcodeGen
-        run: brew install xcodegen
+        run: |
+          XCODEGEN_VERSION=2.49.1
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen-dist"
+          bash "$RUNNER_TEMP/xcodegen-dist/xcodegen/install.sh" "$RUNNER_TEMP/xcodegen-prefix"
+          echo "$RUNNER_TEMP/xcodegen-prefix/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/xcodegen-prefix/bin/xcodegen" --version
 
       - name: Cache SwiftPM packages
         uses: actions/cache@v4
@@ -62,6 +72,38 @@ jobs:
             -destination "platform=iOS Simulator,id=$SIM_ID" \
             -clonedSourcePackagesDirPath .spm-cache \
             CODE_SIGNING_ALLOWED=NO
+
+  build-ipa:
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: ios
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: |
+          XCODEGEN_VERSION=2.49.1
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen-dist"
+          bash "$RUNNER_TEMP/xcodegen-dist/xcodegen/install.sh" "$RUNNER_TEMP/xcodegen-prefix"
+          echo "$RUNNER_TEMP/xcodegen-prefix/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/xcodegen-prefix/bin/xcodegen" --version
+
+      - name: Cache SwiftPM packages
+        uses: actions/cache@v4
+        with:
+          path: ios/.spm-cache
+          key: spm-ios-${{ hashFiles('ios/project.yml') }}
+          restore-keys: |
+            spm-ios-
+
+      - name: Generate Xcode project
+        run: xcodegen generate
 
       - name: Build unsigned Release IPA
         run: |
