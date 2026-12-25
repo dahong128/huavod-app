@@ -12,6 +12,7 @@ captures/
 *.aab
 windows/target/
 windows/libs/
+.workbuddy/
 ios/*.xcodeproj/
 ios/build/
 ios/Payload/
