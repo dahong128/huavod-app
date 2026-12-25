@@ -1,20 +1,22 @@
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::Once;
 
 use anyhow::{anyhow, Result};
 use libloading::{Library, Symbol};
 use windows::core::PCWSTR;
-use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
-use windows::Win32::Graphics::Gdi::{GetStockObject, BLACK_BRUSH, HBRUSH};
+use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Graphics::Gdi::{GetStockObject, ScreenToClient, BLACK_BRUSH, HBRUSH};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, GetWindowLongPtrW, RegisterClassW,
-    SetWindowLongPtrW, SetWindowPos, ShowWindow, CS_DBLCLKS, GWLP_USERDATA, SWP_NOACTIVATE,
-    SWP_NOZORDER, SW_HIDE, SW_SHOW, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_MOUSEWHEEL,
-    WM_NCDESTROY, WNDCLASSW, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, GetClientRect, GetCursorPos, GetWindowLongPtrW,
+    LoadCursorW, RegisterClassW, SetCursor, SetWindowLongPtrW, SetWindowPos, ShowCursor,
+    ShowWindow, CS_DBLCLKS, GWLP_USERDATA, IDC_ARROW, SWP_NOACTIVATE, SWP_NOZORDER, SW_HIDE,
+    SW_SHOW, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_MOUSEWHEEL, WM_NCDESTROY, WM_SETCURSOR,
+    WNDCLASSW, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS,
 };
 
 #[allow(non_camel_case_types)]
@@ -133,6 +135,45 @@ fn to_wide_null(s: &str) -> Vec<u16> {
 const HOST_CLASS_NAME: &str = "HuavodMpvHost";
 static REGISTER_CLASS: Once = Once::new();
 
+/// 全屏沉浸播放时是否隐藏系统鼠标指针。
+///
+/// mpv 画面承载在独立的原生子窗口上，GPUI 的光标管理覆盖不到它，
+/// 因此统一由宿主线程通过 Win32 光标显示计数 + `WM_SETCURSOR` 控制。
+static CURSOR_HIDDEN: AtomicBool = AtomicBool::new(false);
+
+/// 隐藏 / 恢复播放器宿主线程的鼠标指针（幂等，内部保证显示计数成对调整）。
+pub fn set_cursor_hidden(hidden: bool) {
+    if CURSOR_HIDDEN.swap(hidden, Ordering::SeqCst) == hidden {
+        return;
+    }
+    unsafe {
+        if hidden {
+            // 把线程光标显示计数归一化到 < 0，确保无论此前计数如何都能隐藏
+            for _ in 0..16 {
+                if ShowCursor(false) < 0 {
+                    break;
+                }
+            }
+        } else {
+            for _ in 0..16 {
+                if ShowCursor(true) >= 0 {
+                    break;
+                }
+            }
+            // 子窗口在被隐藏期间曾被 SetCursor(NULL)，恢复时先补回标准箭头，
+            // 后续进入按钮区域时 GPUI 的 WM_SETCURSOR 会再切到手型光标。
+            if let Ok(arrow) = LoadCursorW(None, IDC_ARROW) {
+                SetCursor(Some(arrow));
+            }
+        }
+    }
+}
+
+/// 当前是否处于自动隐藏鼠标状态。
+pub fn is_cursor_hidden() -> bool {
+    CURSOR_HIDDEN.load(Ordering::SeqCst)
+}
+
 unsafe extern "system" fn host_wnd_proc(
     hwnd: HWND,
     msg: u32,
@@ -142,6 +183,14 @@ unsafe extern "system" fn host_wnd_proc(
     let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut HostCallbackData;
 
     match msg {
+        WM_SETCURSOR => {
+            if CURSOR_HIDDEN.load(Ordering::SeqCst) {
+                unsafe { SetCursor(None) };
+            } else if let Ok(arrow) = unsafe { LoadCursorW(None, IDC_ARROW) } {
+                unsafe { SetCursor(Some(arrow)) };
+            }
+            LRESULT(1)
+        }
         WM_LBUTTONDOWN => {
             if !ptr.is_null() {
                 let data = &*ptr;
@@ -203,6 +252,7 @@ pub struct MpvPlayer {
     fns: MpvFns,
     ctx: *mut mpv_handle,
     host_hwnd: HWND,
+    parent_hwnd: HWND,
     visible: bool,
 }
 
@@ -298,6 +348,7 @@ impl MpvPlayer {
             fns,
             ctx,
             host_hwnd,
+            parent_hwnd: parent,
             visible: false,
         })
     }
@@ -421,6 +472,27 @@ impl MpvPlayer {
         }
     }
 
+    /// 鼠标指针相对主窗口客户区的位置（物理像素，可为负值/超出客户区）。
+    pub fn cursor_in_parent(&self) -> Option<(i32, i32)> {
+        let mut pt = POINT::default();
+        unsafe {
+            GetCursorPos(&mut pt).ok()?;
+            if !ScreenToClient(self.parent_hwnd, &mut pt).as_bool() {
+                return None;
+            }
+        }
+        Some((pt.x, pt.y))
+    }
+
+    /// 主窗口客户区尺寸（物理像素）。
+    pub fn parent_client_size(&self) -> Option<(i32, i32)> {
+        let mut rc = RECT::default();
+        unsafe {
+            GetClientRect(self.parent_hwnd, &mut rc).ok()?;
+        }
+        Some((rc.right - rc.left, rc.bottom - rc.top))
+    }
+
     pub fn snapshot_state(&self) -> PlaybackState {
         PlaybackState {
             time_pos: self.get_double("time-pos").unwrap_or(0.0),
@@ -434,6 +506,7 @@ impl MpvPlayer {
 
 impl Drop for MpvPlayer {
     fn drop(&mut self) {
+        set_cursor_hidden(false);
         unsafe {
             let _ = ShowWindow(self.host_hwnd, SW_HIDE);
             if !self.ctx.is_null() {

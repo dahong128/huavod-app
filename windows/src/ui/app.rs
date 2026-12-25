@@ -18,7 +18,7 @@ use crate::api::HuavodApi;
 use crate::history::HistoryStore;
 use crate::image_cache::ImageCache;
 use crate::models::{PagedList, PlaySource, Section, Vod, VodDetail};
-use crate::mpv::{HostMouseEvent, MpvPlayer};
+use crate::mpv::{self, HostMouseEvent, MpvPlayer};
 use crate::ui::cards::{
     poster_card, rank_card, wide_card, ACCENT_RED, BG_CARD, BG_CARD_HOVER, BG_DARK, BG_SURFACE,
     BORDER_SUBTLE, GOLD, POSTER_H, POSTER_W, TEXT_ERROR, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY,
@@ -48,6 +48,15 @@ const TABS: &[(&str, Option<i32>)] = &[
 ];
 
 const SPEEDS: &[f64] = &[1.0, 1.25, 1.5, 2.0];
+
+/// 播放页轮询间隔：同时驱动进度刷新、全屏鼠标唤醒与自动隐藏判定
+const PLAYER_POLL_INTERVAL: Duration = Duration::from_millis(100);
+/// 全屏播放时无交互多久后隐藏控制条与鼠标指针（YouTube / VLC / mpv OSC 等主流播放器的 3 秒惯例）
+const FULLSCREEN_IDLE_HIDE: Duration = Duration::from_secs(3);
+/// 全屏播放页顶栏高度（逻辑像素），与 `render_player` 布局及 mpv 子窗口留白共用
+const CHROME_TOP_H: f32 = 48.0;
+/// 全屏播放页底部控制条高度（逻辑像素）
+const CHROME_BOTTOM_H: f32 = 76.0;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Page {
@@ -102,6 +111,7 @@ enum PlayerPhase {
     Error(String),
 }
 
+#[derive(Clone)]
 struct PlayerSession {
     vod_id: String,
     vod_title: String,
@@ -120,10 +130,14 @@ struct PlayerSession {
     volume: f64,
     muted: bool,
     controls_visible: bool,
+    /// 最近一次用户交互（鼠标移动 / 点击 / 滚轮 / 按键）的时间，用于全屏自动隐藏
+    last_activity: Instant,
     resume_pending: Option<f64>,
     notice: Option<(String, Instant)>,
     last_pos_save: Instant,
     progress_width_px: f32,
+    /// 最近一次绘制时的窗口缩放因子，供无窗口引用的轮询逻辑做逻辑像素换算
+    viewport_scale: f32,
 }
 
 impl PlayerSession {
@@ -138,6 +152,21 @@ impl PlayerSession {
 
     fn is_ad_locked(&self) -> bool {
         matches!(self.phase, PlayerPhase::AdWait { .. })
+    }
+
+    /// 是否应显示播放页顶栏与底部控制条。
+    /// 窗口模式下常显；全屏模式下由交互唤醒、贴片广告期间强制显示、出错时强制显示以便重试 / 返回。
+    fn chrome_visible(&self, is_fullscreen: bool) -> bool {
+        !is_fullscreen
+            || self.controls_visible
+            || self.is_ad_locked()
+            || matches!(self.phase, PlayerPhase::Error(_))
+    }
+
+    /// 记录一次用户交互：显示控制条并重新开始自动隐藏计时
+    fn wake_controls(&mut self) {
+        self.controls_visible = true;
+        self.last_activity = Instant::now();
     }
 }
 
@@ -175,6 +204,10 @@ pub struct HuavodApp {
     player_focus: FocusHandle,
     polling_active: bool,
     is_fullscreen: bool,
+    /// 上一轮轮询时的鼠标客户区坐标，用于检测移动并唤醒全屏控制条 / 指针
+    last_cursor_pos: Option<(i32, i32)>,
+    /// 双击 mpv 子窗口触发的全屏切换请求，在下一帧拿到 `Window` 后执行
+    pending_fullscreen_toggle: bool,
 }
 
 impl HuavodApp {
@@ -210,6 +243,8 @@ impl HuavodApp {
             player_focus: cx.focus_handle(),
             polling_active: false,
             is_fullscreen: false,
+            last_cursor_pos: None,
+            pending_fullscreen_toggle: false,
         };
 
         app.load_home(cx);
@@ -476,9 +511,51 @@ impl HuavodApp {
     }
 
     fn hide_mpv(&mut self) {
+        // 离开播放页时务必恢复系统鼠标指针，避免残留隐藏状态
+        mpv::set_cursor_hidden(false);
+        self.last_cursor_pos = None;
+        self.pending_fullscreen_toggle = false;
         if let Some(ref mut mpv) = self.mpv {
             mpv.set_visible(false);
         }
+    }
+
+    /// 切换窗口全屏状态，并统一重置交互计时（进入 / 退出全屏都先展示控制条与指针）
+    fn set_fullscreen(&mut self, fullscreen: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_fullscreen == fullscreen {
+            return;
+        }
+        window.toggle_fullscreen();
+        self.is_fullscreen = fullscreen;
+        self.last_cursor_pos = None;
+        self.pending_fullscreen_toggle = false;
+        mpv::set_cursor_hidden(false);
+        if let Some(ref mut sess) = self.player {
+            sess.wake_controls();
+        }
+        cx.notify();
+    }
+
+    fn toggle_fullscreen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let target = !self.is_fullscreen;
+        self.set_fullscreen(target, window, cx);
+    }
+
+    fn player_chrome_visible(&self) -> bool {
+        let fs = self.is_fullscreen;
+        self.player
+            .as_ref()
+            .map(|sess| sess.chrome_visible(fs))
+            .unwrap_or(false)
+    }
+
+    /// 播放器内发生用户交互（点击 / 滚轮 / 按键）：唤出控制条与鼠标指针并重置隐藏计时
+    fn note_player_activity(&mut self, cx: &mut Context<Self>) {
+        mpv::set_cursor_hidden(false);
+        if let Some(ref mut sess) = self.player {
+            sess.wake_controls();
+        }
+        cx.notify();
     }
 
     fn save_current_player_pos(&mut self) {
@@ -494,9 +571,11 @@ impl HuavodApp {
     fn exit_player(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.save_current_player_pos();
         if self.is_fullscreen {
-            window.toggle_fullscreen();
-            self.is_fullscreen = false;
+            self.set_fullscreen(false, window, cx);
         }
+        mpv::set_cursor_hidden(false);
+        self.last_cursor_pos = None;
+        self.pending_fullscreen_toggle = false;
         if let Some(ref mut mpv) = self.mpv {
             mpv.stop();
             mpv.set_visible(false);
@@ -558,15 +637,20 @@ impl HuavodApp {
             volume: 100.0,
             muted: false,
             controls_visible: true,
+            last_activity: Instant::now(),
             resume_pending: None,
             notice: None,
             last_pos_save: Instant::now(),
             progress_width_px: 800.0,
+            viewport_scale: 1.0,
         };
 
         self.player = Some(session);
         self.pending_ad = None;
         self.page = Page::Player;
+        self.last_cursor_pos = None;
+        self.pending_fullscreen_toggle = false;
+        mpv::set_cursor_hidden(false);
         self.player_focus.focus(window, cx);
 
         if let Err(err) = self.ensure_mpv(window) {
@@ -590,6 +674,7 @@ impl HuavodApp {
         let Some((gen, vod_id, sid, nid)) = self.player.as_mut().map(|p| {
             p.generation += 1;
             p.phase = PlayerPhase::ResolvingConfig;
+            p.wake_controls();
             (p.generation, p.vod_id.clone(), p.sid, p.nid)
         }) else {
             return;
@@ -615,6 +700,7 @@ impl HuavodApp {
             p.duration = 0.0;
             p.paused = false;
             p.resume_pending = None;
+            p.wake_controls();
             (
                 p.generation,
                 p.vod_id.clone(),
@@ -830,6 +916,8 @@ impl HuavodApp {
             sess.time_pos = 0.0;
             sess.duration = 0.0;
             sess.paused = false;
+            // 正片开始时短暂展示控制条，静置超时后在全屏下自动隐藏
+            sess.wake_controls();
             sess.resume_pending = if saved_pos > 30.0 {
                 Some(saved_pos)
             } else {
@@ -846,7 +934,7 @@ impl HuavodApp {
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor()
-                    .timer(Duration::from_millis(250))
+                    .timer(PLAYER_POLL_INTERVAL)
                     .await;
                 let keep_going = this
                     .update(cx, |app, cx| {
@@ -885,18 +973,19 @@ impl HuavodApp {
             }
             match ev {
                 HostMouseEvent::Click => {
+                    // 点击视频：先唤醒控制条 / 指针，再切换播放暂停
+                    self.note_player_activity(cx);
                     if let Some(ref mpv) = self.mpv {
                         mpv.toggle_pause();
                     }
                 }
                 HostMouseEvent::DoubleClick => {
-                    self.is_fullscreen = !self.is_fullscreen;
-                    // Handled on next render with window ref
-                    if let Some(ref mut s) = self.player {
-                        s.controls_visible = !self.is_fullscreen;
-                    }
+                    // 轮询里拿不到 Window，交给下一帧 render_player 执行真实的全屏切换
+                    self.pending_fullscreen_toggle = true;
+                    cx.notify();
                 }
                 HostMouseEvent::Wheel(delta) => {
+                    self.note_player_activity(cx);
                     if let Some(ref mut s) = self.player {
                         let step = if delta > 0 { 5.0 } else { -5.0 };
                         s.volume = (s.volume + step).clamp(0.0, 130.0);
@@ -944,6 +1033,7 @@ impl HuavodApp {
             if should_try_finish {
                 self.try_finish_ad();
             }
+            self.tick_fullscreen_activity(cx);
             cx.notify();
             return;
         }
@@ -1003,10 +1093,84 @@ impl HuavodApp {
         if let Some(nid) = next_ep {
             self.switch_episode(nid, cx);
         }
+        self.tick_fullscreen_activity(cx);
         cx.notify();
     }
 
+    /// 全屏沉浸态的空闲检测（随播放轮询运行）：
+    /// - 鼠标移动进入窗口 / 在窗口内移动 / 悬停在顶栏或底部控制条上 → 唤出控制条与指针并重置计时；
+    /// - 静止达到 `FULLSCREEN_IDLE_HIDE` → 隐藏鼠标指针；正在播放时同时收起控制条；
+    /// - 暂停、贴片广告、出错时保持控制条可见，仅自动隐藏指针。
+    fn tick_fullscreen_activity(&mut self, cx: &mut Context<Self>) {
+        if !self.is_fullscreen {
+            self.last_cursor_pos = None;
+            if mpv::is_cursor_hidden() {
+                mpv::set_cursor_hidden(false);
+            }
+            return;
+        }
+
+        let cursor = self.mpv.as_ref().and_then(MpvPlayer::cursor_in_parent);
+        let client = self.mpv.as_ref().and_then(MpvPlayer::parent_client_size);
+
+        let mut moved = false;
+        let mut over_chrome = false;
+        if let (Some(pos), Some((cw, ch))) = (cursor, client) {
+            let inside = pos.0 >= 0 && pos.1 >= 0 && pos.0 < cw && pos.1 < ch;
+            if inside {
+                moved = self.last_cursor_pos != Some(pos);
+                self.last_cursor_pos = Some(pos);
+                if !moved {
+                    over_chrome = self.player.as_ref().is_some_and(|sess| {
+                        if !sess.chrome_visible(true) {
+                            return false;
+                        }
+                        let scale = sess.viewport_scale.max(0.1);
+                        let logical_y = pos.1 as f32 / scale;
+                        let logical_h = ch as f32 / scale;
+                        point_over_chrome_band(logical_y, logical_h)
+                    });
+                }
+            } else {
+                // 指针离开窗口（如多显示器场景）时不视为交互，但仍继续走空闲隐藏计时
+                self.last_cursor_pos = None;
+            }
+        }
+
+        if moved || over_chrome {
+            if mpv::is_cursor_hidden() {
+                mpv::set_cursor_hidden(false);
+            }
+            if let Some(ref mut sess) = self.player {
+                sess.wake_controls();
+            }
+            return;
+        }
+
+        let Some(sess) = self.player.as_mut() else {
+            return;
+        };
+        if sess.last_activity.elapsed() < FULLSCREEN_IDLE_HIDE {
+            return;
+        }
+
+        let keep_chrome = sess.is_ad_locked()
+            || sess.paused
+            || matches!(sess.phase, PlayerPhase::Error(_));
+        if keep_chrome && !sess.controls_visible {
+            sess.controls_visible = true;
+            cx.notify();
+        } else if !keep_chrome && sess.controls_visible {
+            sess.controls_visible = false;
+            cx.notify();
+        }
+        if !mpv::is_cursor_hidden() {
+            mpv::set_cursor_hidden(true);
+        }
+    }
+
     fn sync_mpv_bounds(&mut self, window: &Window) {
+        let show_chrome = self.player_chrome_visible();
         let Some(ref mut mpv) = self.mpv else {
             return;
         };
@@ -1022,14 +1186,8 @@ impl HuavodApp {
 
         let vp = window.viewport_size();
         let scale = window.scale_factor();
-        let show_chrome = !self.is_fullscreen
-            || self
-                .player
-                .as_ref()
-                .map(|p| p.controls_visible || p.is_ad_locked())
-                .unwrap_or(true);
-        let top_px = if show_chrome { 48.0 } else { 0.0 };
-        let bottom_px = if show_chrome { 76.0 } else { 0.0 };
+        let top_px = if show_chrome { CHROME_TOP_H } else { 0.0 };
+        let bottom_px = if show_chrome { CHROME_BOTTOM_H } else { 0.0 };
 
         let x = 0;
         let y = (top_px * scale) as i32;
@@ -1038,6 +1196,7 @@ impl HuavodApp {
 
         if let Some(ref mut sess) = self.player {
             sess.progress_width_px = (f32::from(vp.width) - 48.0).max(120.0);
+            sess.viewport_scale = scale;
         }
 
         mpv.set_bounds(x, y, w, h);
@@ -1053,28 +1212,25 @@ impl HuavodApp {
         let key = event.keystroke.key.as_str();
         if key == "escape" {
             if self.is_fullscreen {
-                window.toggle_fullscreen();
-                self.is_fullscreen = false;
-                if let Some(ref mut s) = self.player {
-                    s.controls_visible = true;
-                }
-                cx.notify();
+                // 退出全屏回到窗口模式：控制条与指针保持显示
+                self.set_fullscreen(false, window, cx);
             } else {
                 self.exit_player(window, cx);
             }
             return;
         }
 
-        let Some(ref mut sess) = self.player else {
+        let Some(phase) = self.player.as_ref().map(|p| p.phase.clone()) else {
             return;
         };
-        if matches!(sess.phase, PlayerPhase::Error(_)) {
+        if matches!(phase, PlayerPhase::Error(_)) {
             if key == "enter" || key == "space" {
                 self.retry_current_episode(cx);
+                self.note_player_activity(cx);
             }
             return;
         }
-        if sess.is_ad_locked() {
+        if self.player.as_ref().is_some_and(PlayerSession::is_ad_locked) {
             return;
         }
 
@@ -1094,36 +1250,37 @@ impl HuavodApp {
                     mpv.seek_relative(10.0);
                 }
             }
-            "up" => {
-                sess.volume = (sess.volume + 5.0).clamp(0.0, 130.0);
-                sess.muted = false;
-                if let Some(ref mpv) = self.mpv {
-                    mpv.set_mute(false);
-                    mpv.set_volume(sess.volume);
+            "up" | "down" => {
+                let step = if key == "up" { 5.0 } else { -5.0 };
+                if let Some(ref mut sess) = self.player {
+                    sess.volume = (sess.volume + step).clamp(0.0, 130.0);
+                    sess.muted = false;
                 }
-            }
-            "down" => {
-                sess.volume = (sess.volume - 5.0).clamp(0.0, 130.0);
-                sess.muted = false;
                 if let Some(ref mpv) = self.mpv {
                     mpv.set_mute(false);
-                    mpv.set_volume(sess.volume);
+                    if let Some(ref sess) = self.player {
+                        mpv.set_volume(sess.volume);
+                    }
                 }
             }
             "f" | "f11" => {
-                window.toggle_fullscreen();
-                self.is_fullscreen = !self.is_fullscreen;
-                sess.controls_visible = !self.is_fullscreen;
+                // 进入全屏后先展示控制条与指针，空闲 3 秒再自动隐藏
+                self.toggle_fullscreen(window, cx);
+                return;
             }
             "m" => {
-                sess.muted = !sess.muted;
+                if let Some(ref mut sess) = self.player {
+                    sess.muted = !sess.muted;
+                }
                 if let Some(ref mpv) = self.mpv {
-                    mpv.set_mute(sess.muted);
+                    if let Some(ref sess) = self.player {
+                        mpv.set_mute(sess.muted);
+                    }
                 }
             }
-            _ => {}
+            _ => return,
         }
-        cx.notify();
+        self.note_player_activity(cx);
     }
 
     fn render_navbar(&mut self, window: &Window, _cx: &mut Context<Self>) -> impl IntoElement {
@@ -1773,6 +1930,11 @@ impl HuavodApp {
     }
 
     fn render_player(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // 双击 mpv 画面触发的全屏切换请求在此落地（轮询阶段没有 Window 句柄）
+        if self.pending_fullscreen_toggle {
+            self.pending_fullscreen_toggle = false;
+            self.toggle_fullscreen(window, cx);
+        }
         self.sync_mpv_bounds(window);
 
         let Some(sess) = self.player.as_ref() else {
@@ -1799,7 +1961,7 @@ impl HuavodApp {
         let prev_nid = ep_idx.and_then(|i| (i > 0).then(|| sess.ep_nids[i - 1]));
         let next_nid = ep_idx.and_then(|i| sess.ep_nids.get(i + 1).copied());
         let is_fs = self.is_fullscreen;
-        let show_chrome = !is_fs || sess.controls_visible || is_ad;
+        let show_chrome = self.player_chrome_visible();
 
         let badge_text = match &phase {
             PlayerPhase::ResolvingConfig => Some("正在解析地址...".to_string()),
@@ -1837,7 +1999,7 @@ impl HuavodApp {
                 root.child(
                     div()
                         .w_full()
-                        .h(px(48.))
+                        .h(px(CHROME_TOP_H))
                         .flex_shrink_0()
                         .pl(px(16.))
                         .pr_0()
@@ -1916,12 +2078,7 @@ impl HuavodApp {
                                         .text_size(px(13.))
                                         .text_color(rgb(TEXT_PRIMARY))
                                         .on_click(cx.listener(|this, _, window, cx| {
-                                            window.toggle_fullscreen();
-                                            this.is_fullscreen = !this.is_fullscreen;
-                                            if let Some(ref mut s) = this.player {
-                                                s.controls_visible = !this.is_fullscreen;
-                                            }
-                                            cx.notify();
+                                            this.toggle_fullscreen(window, cx);
                                         }))
                                         .child(if is_fs { "退出全屏" } else { "全屏" }),
                                 ),
@@ -1986,7 +2143,7 @@ impl HuavodApp {
                 root.child(
                     div()
                         .w_full()
-                        .h(px(76.))
+                        .h(px(CHROME_BOTTOM_H))
                         .flex_shrink_0()
                         .px(px(24.))
                         .py(px(10.))
@@ -2364,6 +2521,12 @@ fn ctrl_btn(
         .child(label.to_string())
 }
 
+/// 全屏播放时鼠标是否悬停在顶栏或底部控制条所在的条带内（逻辑像素）。
+/// 悬停在控制条上时不触发自动隐藏，避免用户正准备拖动进度条时控件消失。
+fn point_over_chrome_band(logical_y: f32, logical_h: f32) -> bool {
+    logical_y < CHROME_TOP_H || logical_y >= logical_h - CHROME_BOTTOM_H
+}
+
 fn format_time(sec: f64) -> String {
     let total = sec.max(0.0) as u64;
     let m = total / 60;
@@ -2384,3 +2547,70 @@ trait WhenExt: Sized {
 }
 
 impl<E: Sized> WhenExt for E {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chrome_band_matches_top_bar_video_area_and_bottom_bar() {
+        let h = 800.0;
+        assert!(point_over_chrome_band(0.0, h));
+        assert!(point_over_chrome_band(47.9, h));
+        assert!(!point_over_chrome_band(48.0, h));
+        assert!(!point_over_chrome_band(400.0, h));
+        assert!(!point_over_chrome_band(723.9, h));
+        assert!(point_over_chrome_band(724.0, h));
+        assert!(point_over_chrome_band(799.0, h));
+    }
+
+    #[test]
+    fn player_session_chrome_visibility_rules() {
+        let base = PlayerSession {
+            vod_id: String::new(),
+            vod_title: String::new(),
+            vod_poster: None,
+            sid: 0,
+            nid: 1,
+            ep_names: Vec::new(),
+            ep_nids: Vec::new(),
+            display_name: String::new(),
+            phase: PlayerPhase::Playing,
+            generation: 1,
+            time_pos: 0.0,
+            duration: 0.0,
+            paused: false,
+            speed_idx: 0,
+            volume: 100.0,
+            muted: false,
+            controls_visible: false,
+            last_activity: Instant::now(),
+            resume_pending: None,
+            notice: None,
+            last_pos_save: Instant::now(),
+            progress_width_px: 800.0,
+            viewport_scale: 1.0,
+        };
+
+        // 窗口模式始终显示顶栏 / 控制条
+        assert!(base.chrome_visible(false));
+        // 全屏且控制条已收起时隐藏
+        assert!(!base.chrome_visible(true));
+        // 全屏交互后显示
+        let mut woken = base.clone();
+        woken.wake_controls();
+        assert!(woken.chrome_visible(true));
+        // 全屏贴片广告阶段强制显示（倒计时可见）
+        let mut ad = base.clone();
+        ad.phase = PlayerPhase::AdWait {
+            has_video: false,
+            remain_sec: 5,
+            waiting_ad_end: false,
+        };
+        assert!(ad.chrome_visible(true));
+        // 出错阶段强制显示，便于点击重试 / 返回
+        let mut err = base;
+        err.phase = PlayerPhase::Error("network".to_string());
+        assert!(err.chrome_visible(true));
+    }
+}
