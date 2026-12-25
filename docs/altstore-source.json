@@ -15,6 +15,15 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.2.2",
+          "buildVersion": "5",
+          "minOSVersion": "16.0",
+          "date": "2026-12-25T15:55:50Z",
+          "localizedDescription": "选集列表改为「日期 + 版本/期数」两行展示，修复综艺等同一日期的多条选集被截断后无法区分的问题；同步对齐全平台 v1.2.2。",
+          "downloadURL": "https://github.com/dahong128/huavod-app/releases/download/v1.2.2/huavod-ios-v1.2.2-unsigned.ipa",
+          "size": 2542736
+        },
+        {
           "version": "1.2.1",
           "buildVersion": "4",
           "minOSVersion": "16.0",
