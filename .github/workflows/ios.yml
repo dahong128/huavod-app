@@ -37,8 +37,10 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" \
             "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen-dist"
+          mkdir -p "$RUNNER_TEMP/xcodegen-prefix"
           bash "$RUNNER_TEMP/xcodegen-dist/xcodegen/install.sh" "$RUNNER_TEMP/xcodegen-prefix"
           echo "$RUNNER_TEMP/xcodegen-prefix/bin" >> "$GITHUB_PATH"
+          test -f "$RUNNER_TEMP/xcodegen-prefix/share/xcodegen/SettingPresets/base.yml"
           "$RUNNER_TEMP/xcodegen-prefix/bin/xcodegen" --version
 
       - name: Cache SwiftPM packages
@@ -90,8 +92,10 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" \
             "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen-dist"
+          mkdir -p "$RUNNER_TEMP/xcodegen-prefix"
           bash "$RUNNER_TEMP/xcodegen-dist/xcodegen/install.sh" "$RUNNER_TEMP/xcodegen-prefix"
           echo "$RUNNER_TEMP/xcodegen-prefix/bin" >> "$GITHUB_PATH"
+          test -f "$RUNNER_TEMP/xcodegen-prefix/share/xcodegen/SettingPresets/base.yml"
           "$RUNNER_TEMP/xcodegen-prefix/bin/xcodegen" --version
 
       - name: Cache SwiftPM packages
