@@ -11,7 +11,7 @@
 | --- | --- | --- | --- |
 | **Android TV** | [`android-tv/`](android-tv/) | ✅ 已发布 `v1.2.2` | Jetpack Compose for TV + Media3 ExoPlayer |
 | **Android 手机** | [`android/`](android/) | ✅ 已发布 `v1.2.2` | Jetpack Compose Material 3 + Media3 ExoPlayer |
-| **Windows** | [`windows/`](windows/) | ✅ 已发布 `v1.2.0` | Rust + GPUI 0.3 + `libmpv`（D3D11VA 硬解） |
+| **Windows** | [`windows/`](windows/) | ✅ 已发布 `v1.2.2` | Rust + GPUI 0.3 + `libmpv`（D3D11VA 硬解） |
 | **iOS / iPadOS** | [`ios/`](ios/) | ✅ 已发布 `v1.2.2` | SwiftUI + `AVPlayer` + `SwiftSoup`（SideStore / AltStore / 巨魔侧载） |
 
 ## Android TV 功能特性
@@ -63,7 +63,7 @@
 
 ### 方式一：下载 Release 安装包（推荐）
 前往 [Releases](https://github.com/dahong128/huavod-app/releases) 下载对应平台文件：
-- **Windows**：下载 `huavod-windows-v1.2.0-x64.zip`，解压后直接运行 `huavod-win.exe`。
+- **Windows**：下载 `huavod-windows-v1.2.2-x64.zip`，解压后直接运行 `huavod-win.exe`。
 - **Android 手机**：下载 `huavod-android-v1.2.2-debug.apk` 直接安装（包名 `com.huavod.app`，可与 TV 端共存）。
 - **Android TV**：下载 `huavod-tv-v1.2.2-debug.apk`，通过 U 盘拷贝到电视安装，或在电视开启 ADB 调试后执行：
   ```bash

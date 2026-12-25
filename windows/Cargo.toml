@@ -1,6 +1,6 @@
 [package]
 name = "huavod-win"
-version = "1.2.0"
+version = "1.2.2"
 edition = "2021"
 
 [[bin]]
