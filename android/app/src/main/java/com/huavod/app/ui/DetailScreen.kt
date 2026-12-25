@@ -54,6 +54,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.huavod.app.data.Episode
+import com.huavod.app.data.EpisodeDisplay
 import com.huavod.app.data.HistoryStore
 import com.huavod.app.data.HuavodApi
 import com.huavod.app.data.PlaySource
@@ -300,7 +301,10 @@ fun DetailScreen(
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     displayEpisodes.forEach { ep ->
-                                        Box(
+                                        val display = remember(ep.name) { EpisodeDisplay.parse(ep.name) }
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .background(BgCard)
@@ -315,15 +319,24 @@ fun DetailScreen(
                                                         currentSource
                                                     )
                                                 }
-                                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                                                .padding(horizontal = 12.dp, vertical = 8.dp)
                                         ) {
                                             Text(
-                                                text = ep.name,
+                                                text = display.title,
                                                 color = Color.White,
                                                 fontSize = 13.sp,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
+                                            display.tag?.let { tag ->
+                                                Text(
+                                                    text = tag,
+                                                    color = TextSecondary,
+                                                    fontSize = 11.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
                                         }
                                     }
                                 }

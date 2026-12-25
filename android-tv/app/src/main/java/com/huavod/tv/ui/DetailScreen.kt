@@ -45,6 +45,7 @@ import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.huavod.tv.data.Episode
+import com.huavod.tv.data.EpisodeDisplay
 import com.huavod.tv.data.HistoryStore
 import com.huavod.tv.data.HuavodApi
 import com.huavod.tv.data.PlaySource
@@ -280,6 +281,7 @@ fun DetailScreen(
                             modifier = Modifier.weight(1f).fillMaxWidth()
                         ) {
                             items(displayEpisodes, key = { "${it.sid}_${it.nid}" }) { ep ->
+                                val display = remember(ep.name) { EpisodeDisplay.parse(ep.name) }
                                 Button(
                                     onClick = {
                                         onPlay(
@@ -294,12 +296,25 @@ fun DetailScreen(
                                     },
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text(
-                                        text = ep.name,
-                                        fontSize = 13.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = display.title,
+                                            fontSize = 13.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        display.tag?.let { tag ->
+                                            Text(
+                                                text = tag,
+                                                fontSize = 11.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }

@@ -168,19 +168,7 @@ struct DetailView: View {
                             Button {
                                 launchPlay(detail: detail, source: src, episode: ep)
                             } label: {
-                                Text(ep.name)
-                                    .font(.system(size: 13, weight: isCurrent ? .semibold : .regular))
-                                    .foregroundColor(.white)
-                                    .lineLimit(1)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 10)
-                                    .background(isCurrent ? Color(hex: 0x3A161A) : AppTheme.bgCard)
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                            .stroke(isCurrent ? AppTheme.accentRed : Color.clear, lineWidth: 1)
-                                    )
-                                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                EpisodeTile(name: ep.name, isCurrent: isCurrent)
                             }
                             .buttonStyle(.plain)
                         }
@@ -234,5 +222,38 @@ struct DetailView: View {
             epNames: source.episodes.map(\.name),
             epNids: source.episodes.map(\.nid)
         )
+    }
+}
+
+private struct EpisodeTile: View {
+    let name: String
+    let isCurrent: Bool
+
+    var body: some View {
+        let display = EpisodeDisplay(name: name)
+        VStack(spacing: 2) {
+            Text(display.title)
+                .font(.system(size: 13, weight: isCurrent ? .semibold : .regular))
+                .foregroundColor(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            if let tag = display.tag {
+                Text(tag)
+                    .font(.system(size: 11, weight: isCurrent ? .semibold : .medium))
+                    .foregroundColor(isCurrent ? Color(hex: 0xFF9AA0) : AppTheme.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 34)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 8)
+        .background(isCurrent ? Color(hex: 0x3A161A) : AppTheme.bgCard)
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .stroke(isCurrent ? AppTheme.accentRed : Color.clear, lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 }
