@@ -15,6 +15,15 @@
       "category": "entertainment",
       "versions": [
         {
+          "version": "1.2.1",
+          "buildVersion": "4",
+          "minOSVersion": "16.0",
+          "date": "2026-12-24T18:33:21Z",
+          "localizedDescription": "修复首页与分类页海报卡片排版重叠问题；播放页顶部栏自动隐藏并避开系统控制按钮；支持无视竖屏锁定自动横屏及一键切换竖/横屏。",
+          "downloadURL": "https://github.com/dahong128/huavod-app/releases/download/v1.2.1/huavod-ios-v1.2.1-unsigned.ipa",
+          "size": 2536762
+        },
+        {
           "version": "1.2.0",
           "buildVersion": "3",
           "minOSVersion": "16.0",
